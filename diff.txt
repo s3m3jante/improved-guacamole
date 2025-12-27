@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MyFit Menu</title>
+
+  <!-- iOS PWA support -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="MyFit Menu">
+
+  <style>
+    :root {
+      --blue: #2563eb;
+      --blue-dark: #1e40af;
+      --gray-bg: #f1f5f9;
+      --gray-card: #ffffff;
+      --gray-text: #0f172a;
+      --gray-muted: #64748b;
+    }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial;
+      background: var(--gray-bg);
+      color: var(--gray-text);
+    }
+    header {
+      background: linear-gradient(135deg, var(--blue), var(--blue-dark));
+      color: white;
+      padding: 18px;
+      text-align: center;
+      font-size: 20px;
+      font-weight: 600;
+    }
+    nav {
+      display: flex;
+      justify-content: space-around;
+      background: var(--gray-card);
+      border-top: 1px solid #e2e8f0;
+      position: fixed;
+      bottom: 0;
+      width: 100%;
+    }
+    nav button {
+      flex: 1;
+      padding: 12px 0;
+      background: none;
+      border: none;
+      font-size: 12px;
+      color: var(--gray-muted);
+      font-weight: 600;
+    }
+    nav button:hover { color: var(--blue); }
+    .screen { display: none; padding: 16px; padding-bottom: 95px; }
+    .active { display: block; }
+    .card { background: var(--gray-card); border-radius: 18px; padding: 18px; margin-bottom: 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.05); }
+    h3 { margin-top: 0; }
+    input, select { width: 100%; padding: 12px; margin-top: 8px; margin-bottom: 12px; border-radius: 12px; border: 1px solid #cbd5f5; font-size: 15px; }
+    button.primary { background: var(--blue); color: white; border: none; padding: 14px; border-radius: 14px; width: 100%; font-size: 16px; font-weight: 600; }
+    .progress { background: #e5e7eb; border-radius: 10px; overflow: hidden; margin-bottom: 10px; }
+    .progress div { height: 12px; background: linear-gradient(90deg, var(--blue), var(--blue-dark)); width: 0%; }
+    .small { font-size: 13px; color: var(--gray-muted); }
+  </style>
+</head>
+<body>
+
+<header>MyFit Menu</header>
+
+<!-- DASHBOARD -->
+<div id="dashboard" class="screen active">
+  <div class="card">
+    <h3>Daily Summary (Protein Priority)</h3>
+    <p>Protein: <span id="protein">0</span> / 190g</p>
+    <div class="progress"><div id="proBar"></div></div>
+    <p>Calories: <span id="calories">0</span> / 2400 kcal</p>
+    <div class="progress"><div id="calBar"></div></div>
+    <p>Carbs: <span id="carbs">0</span>g</p>
+    <div class="progress"><div id="carbBar"></div></div>
+    <p>Fats: <span id="fats">0</span>g</p>
+    <div class="progress"><div id="fatBar"></div></div>
+    <p id="proteinWarning" class="small"></p>
+  </div>
+</div>
+
+<!-- MEALS -->
+<div id="meals" class="screen">
+  <div class="card">
+    <h3>Add Meal</h3>
+    <input id="mealName" placeholder="Meal name" />
+    <input id="mealCalories" type="number" placeholder="Calories" />
+    <input id="mealProtein" type="number" placeholder="Protein (g)" />
+    <input id="mealCarbs" type="number" placeholder="Carbs (g)" />
+    <input id="mealFats" type="number" placeholder="Fats (g)" />
+    <button class="primary" onclick="addMeal()">Add Meal</button>
+  </div>
+</div>
+
+<!-- RESTAURANTS -->
+<div id="restaurants" class="screen">
+  <div class="card">
+    <h3>Healthy Restaurant Options</h3>
+    <input id="restaurantSearch" placeholder="Search food or restaurant" oninput="filterRestaurant()" />
+    <select id="restaurantSelect" onchange="loadOptions()"></select>
+    <select id="menuOptions"></select>
+    <button class="primary" onclick="addRestaurantMeal()">Add to Day</button>
+    <p class="small">High-protein, lean, recomposition-friendly meals</p>
+  </div>
+</div>
+
+<!-- PLANNER -->
+<div id="planner" class="screen">
+  <div class="card">
+    <h3>Weekly Planner</h3>
+    <div id="weekPlanner"></div>
+  </div>
+</div>
+
+<!-- PROGRESS -->
+<div id="progress" class="screen">
+  <div class="card">
+    <h3>Weight Trend</h3>
+    <input id="weight" type="number" placeholder="Today's weight" />
+    <button class="primary" onclick="saveWeight()">Save Weight</button>
+    <p class="small">Last saved: <span id="lastWeight">—</span></p>
+    <canvas id="weightChart" width="300" height="150"></canvas>
+  </div>
+</div>
+
+<!-- NAV -->
+<nav>
+  <button onclick="showScreen('dashboard')">Home</button>
+  <button onclick="showScreen('meals')">Meals</button>
+  <button onclick="showScreen('restaurants')">Eat Out</button>
+  <button onclick="showScreen('planner')">Planner</button>
+  <button onclick="showScreen('progress')">Progress</button>
+</nav>
+
+<script>
+  let totals = JSON.parse(localStorage.getItem('totals')) || { calories:0, protein:0, carbs:0, fats:0 };
+  const proteinTarget = 190;
+  const calorieTarget = 2400;
+
+  const restaurantData = [
+    {name:'Chipotle', meals:[{name:'Chicken Bowl (no rice)', calories:420, protein:45, carbs:30, fats:14},{name:'Steak Salad', calories:450, protein:38, carbs:28, fats:18}]},
+    {name:'Chick-fil-A', meals:[{name:'Grilled Chicken Sandwich', calories:390, protein:28, carbs:44, fats:12},{name:'Grilled Nuggets (8ct)', calories:130, protein:25, carbs:1, fats:3}]},
+    {name:'Panera Bread', meals:[{name:'Chicken Caesar Salad', calories:440, protein:31, carbs:21, fats:25},{name:'Turkey Chili Cup', calories:300, protein:19, carbs:30, fats:10}]},
+    {name:'Subway', meals:[{name:'Turkey 6-inch', calories:280, protein:18, carbs:46, fats:3},{name:'Rotisserie Chicken Salad', calories:350, protein:29, carbs:11, fats:18}]} 
+  ];
+
+  function updateDashboard(){
+    document.getElementById('protein').textContent=totals.protein;
+    document.getElementById('calories').textContent=totals.calories;
+    document.getElementById('carbs').textContent=totals.carbs;
+    document.getElementById('fats').textContent=totals.fats;
+
+    document.getElementById('proBar').style.width=Math.min((totals.protein/proteinTarget)*100,100)+'%';
+    document.getElementById('calBar').style.width=Math.min((totals.calories/calorieTarget)*100,100)+'%';
+    document.getElementById('carbBar').style.width=Math.min((totals.carbs/250)*100,100)+'%';
+    document.getElementById('fatBar').style.width=Math.min((totals.fats/70)*100,100)+'%';
+
+    // Protein warning
+    const proteinWarning=document.getElementById('proteinWarning');
+    if(totals.protein<proteinTarget){proteinWarning.textContent='Protein not met! Prioritize high-protein meals.';}else{proteinWarning.textContent='Protein goal reached! Good job!';}
+
+    localStorage.setItem('totals',JSON.stringify(totals));
+  }
+
+  function addMeal(){
+    totals.calories+=Number(mealCalories.value);
+    totals.protein+=Number(mealProtein.value);
+    totals.carbs+=Number(mealCarbs.value);
+    totals.fats+=Number(mealFats.value);
+    updateDashboard();
+    mealName.value=mealCalories.value=mealProtein.value=mealCarbs.value=mealFats.value='';
+  }
+
+  function loadOptions(){
+    const select=document.getElementById('restaurantSelect');
+    select.innerHTML='';
+    restaurantData.forEach((r,i)=>{const o=document.createElement('option');o.value=i;o.textContent=r.name;select.appendChild(o);});
+    filterRestaurant();
+  }
+
+  function filterRestaurant(){
+    const input=document.getElementById('restaurantSearch').value.toLowerCase();
+    const select=document.getElementById('restaurantSelect');
+    select.innerHTML='';
+    restaurantData.forEach((r,i)=>{if(r.name.toLowerCase().includes(input)){const o=document.createElement('option');o.value=i;o.textContent=r.name;select.appendChild(o);}});
+    loadOptions();
+  }
+
+  function addRestaurantMeal(){
+    const r=document.getElementById('restaurantSelect').value;
+    const mIndex=document.getElementById('menuOptions').value;
+    if(r===''||mIndex==='')return;
+    const meal=restaurantData[r].meals[mIndex];
+    totals.calories+=meal.calories;
+    totals.protein+=meal.protein;
+    totals.carbs+=meal.carbs;
+    totals.fats+=meal.fats;
+    updateDashboard();
+  }
+
+  function saveWeight(){
+    localStorage.setItem('weight',weight.value);
+    document.getElementById('lastWeight').textContent=weight.value;
+    drawChart();
+  }
+
+  function drawChart(){
+    const canvas=document.getElementById('weightChart');
+    const ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    const weights=JSON.parse(localStorage.getItem('weightData')||'[]');
+    if(weight.value){weights.push(Number(weight.value));localStorage.setItem('weightData',JSON.stringify(weights));}
+    if(weights.length<2)return;
+    ctx.beginPath();
+    ctx.moveTo(0,canvas.height-(weights[0]/weights[0]*canvas.height));
+    for(let i=1;i<weights.length;i++){ctx.lineTo((i/(weights.length-1))*canvas.width,canvas.height-(weights[i]/weights[0]*canvas.height));}
+    ctx.strokeStyle=var(--blue-dark);
+    ctx.lineWidth=2;
+    ctx.stroke();
+  }
+
+  function showScreen(id){
+    document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+  }
+
+  updateDashboard();
+  loadOptions();
+</script>
+
+</body>
+</html>
